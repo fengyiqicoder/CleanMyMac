@@ -189,12 +189,12 @@ module_entry_children() {
   /usr/bin/find "${args[@]}" 2>/dev/null
 }
 
-# module_keep_list — runs MODULE_KEEP_CMD and prints the target names (basenames) that must
-# survive, one per line. Non-zero means the check itself could not decide: callers must then
-# leave the whole module alone.
+# module_keep_list — runs MODULE_KEEP_CMD (MODULE_PATHS as $1...) and prints the target names
+# (basenames) that must survive, one per line. Non-zero means the check itself could not decide:
+# callers must then leave the whole module alone.
 module_keep_list() {
   [[ -n "${MODULE_KEEP_CMD:-}" ]] || return 0
-  bash -c "$MODULE_KEEP_CMD" 2>/dev/null
+  bash -c "$MODULE_KEEP_CMD" _ "${MODULE_PATHS[@]:-}" 2>/dev/null
 }
 
 # in_keep_list <name> <list> — 0 if <name> is one of the lines of <list>.

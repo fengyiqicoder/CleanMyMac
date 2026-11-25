@@ -5,6 +5,7 @@ All notable changes to CleanMyMac.
 ## [Unreleased]
 
 ### Fixed
+- `chrome_code_sign_clone.sh` never cleaned under Chrome 158: its helpers run from /Applications and keep no clone open, so "Chrome running, no clone in lsof" skipped the module while clones piled up (34 in a month). It now keeps the newest clone instead. `MODULE_KEEP_CMD` gets `MODULE_PATHS` as `$1...`.
 - diskmap no longer labels an in-use iOS simulator runtime auto-safe: `/Library/Developer/CoreSimulator/Volumes` is never-touch and `…/Caches/dyld`, `…/Images` are review, all noting `xcrun simctl runtime delete`; `~/Library/Developer/CoreSimulator/Devices` is review (use `xcrun simctl delete/erase`). The `/Developer/` heuristic now only covers `~/Library/Developer` (it also caught `/Library/Developer/CommandLineTools` and `~/Developer`).
 - diskmap `--json`: `description` no longer has the row name glued on.
 - `load_module` checks syntax with `bash -n` first — bash 3.2 exited the whole shell on a broken module.

@@ -48,6 +48,8 @@ keep="$(module_keep_list)"
 check "keep list names the in-use clone" [ "$keep" = "code_sign_clone.KEEP" ]
 b=$(module_target_bytes "$keep")
 check "sizing leaves the kept clone out ($b)" [ "$b" -ge 1048576 ] && check "sizing counts only one clone ($b)" [ "$b" -lt 2097152 ]
+MODULE_KEEP_CMD='printf "%s\n" "$1"'
+check "keep command gets MODULE_PATHS as \$1" [ "$(module_keep_list)" = "$ROOT/clones" ]
 load_module "$MODULES_DIR/failkeep.sh"
 if module_keep_list >/dev/null; then bad "failing keep check must return non-zero"; else ok; fi
 

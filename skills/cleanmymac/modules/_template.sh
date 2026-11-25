@@ -40,8 +40,8 @@ MODULE_REQUIRES=""
 # Optional: 1 if the cleanup needs sudo. Skipped unless --with-sudo is passed.
 MODULE_REQUIRES_SUDO=0
 
-# Optional: shell command (run via bash -c) printing the names (basenames) of targets that
-# are in use and must survive, one per line. Scan leaves them out of the size; execute skips
+# Optional: shell command (run via bash -c, MODULE_PATHS as $1...) printing the names (basenames)
+# of targets that are in use and must survive, one per line. Scan leaves them out of the size; execute skips
 # them. Exit non-zero when it cannot tell — the whole module is then skipped (fail closed).
 MODULE_KEEP_CMD=""
 
