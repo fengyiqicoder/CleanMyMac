@@ -1,6 +1,8 @@
 # CleanMyMac whitelist — one prefix per line. Lines starting with '#' are comments.
 # safe_rm() refuses any path not matching a prefix here. Edit with extreme care.
-# '~' expands to $HOME at load time.
+# '~' expands to $HOME at load time. A leading '$DARWIN_USER_DIR' expands to the per-user temp
+# root (/private/var/folders/xx/yyyy, parent of `getconf DARWIN_USER_CACHE_DIR`).
+# A line containing '*' is a glob: the whole path must match it (no prefix rule), e.g. '*.err'.
 
 # --- User-level caches & logs ---
 ~/Library/Caches
@@ -149,3 +151,11 @@
 ~/.cache/uv
 ~/flutter
 ~/.cursor
+
+# --- Added 2026-10-20 (round 5): Chrome code-sign clones, Homebrew MySQL error logs ---
+# Chrome clones its whole app bundle here at launch; stale clones pile up (19 copies seen).
+# The module keeps the clone a running Chrome uses (lsof).
+$DARWIN_USER_DIR/X/com.google.Chrome.code_sign_clone
+# Error logs ONLY — everything else in these directories is the database.
+/usr/local/var/mysql/*.err
+/opt/homebrew/var/mysql/*.err

@@ -38,6 +38,7 @@ Every cleanup module, its paths, typical reclaim, risk, and how the data comes b
 | Adobe | media cache + common cache + logs | 1–20 GB | low | Re-rendered on next preview |
 | Chrome / Brave / Edge / Arc | HTTP / GPU / code caches (NOT Cookies/Logins) | 500 MB – 5 GB | low | Re-fetched on browsing |
 | Safari | `~/Library/Caches/com.apple.Safari` | 100 MB – 2 GB | low | Re-fetched |
+| Chrome code-sign clones | `$DARWIN_USER_DIR/X/com.google.Chrome.code_sign_clone/*` (clone in use kept, via lsof) | du shows 1–35 GB, real reclaim far less (shared APFS blocks; 33 GB du freed 4.2 GB) | low | Chrome clones itself again at next launch. Freed space reported as df delta. |
 | Firefox | `~/Library/Caches/Firefox` | 100 MB – 2 GB | low | Re-fetched |
 | Chromium | `~/Library/Caches/Chromium` | small | low | Re-fetched |
 | Slack | Cache / Code Cache / GPUCache / Service Worker / logs | 100 MB – 5 GB | low | Re-fetched on next sync |
@@ -50,5 +51,6 @@ Every cleanup module, its paths, typical reclaim, risk, and how the data comes b
 | Steam | logs + appcache | 100 MB – 1 GB | low | Library not affected; logs rotate |
 | Minecraft | launcher + game logs | small | low | Logs rotate |
 | Lunar Client | cache + logs | 100 MB – 1 GB | low | Re-cached |
+| Homebrew MySQL error logs | `/usr/local/var/mysql/*.err`, `/opt/homebrew/var/mysql/*.err` (databases untouched) | KB – 10+ GB (crash-looping mysqld) | medium | Server writes a new log on next start; stop a crash loop first or it regrows |
 | DNS cache flush | `dscacheutil -flushcache && killall -HUP mDNSResponder` | n/a | low | Requires sudo. Refreshes DNS resolution. |
 | Inactive memory purge | `purge` | n/a (RAM only) | low | Requires sudo. Frees inactive RAM. |

@@ -13,6 +13,17 @@ _LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 : "${TEMPLATES_DIR:=$_LIB_DIR/../templates}"
 : "${I18N_FILE:=$_LIB_DIR/../references/i18n.sh}"
 
+# Per-user temp root (/private/var/folders/xx/yyyy): the parent of `getconf DARWIN_USER_CACHE_DIR`.
+# Resolved past the /var symlink so it matches the paths `du /` prints. Empty when getconf
+# cannot answer — whitelist lines using it are then ignored (fail closed).
+_darwin_user_dir() {
+  local c
+  c="$(/usr/bin/getconf DARWIN_USER_CACHE_DIR 2>/dev/null)" || return 0
+  [[ -n "$c" ]] || return 0
+  (cd "$c/.." 2>/dev/null && pwd -P)
+}
+: "${DARWIN_USER_DIR:=$(_darwin_user_dir)}"
+
 mkdir -p "$(dirname "$LOG_FILE")" 2>/dev/null || true
 
 
@@ -91,8 +102,21 @@ is_whitelisted() {
   while IFS= read -r prefix; do
     [[ -z "$prefix" || "$prefix" == \#* ]] && continue
     prefix="${prefix/#\~/$HOME}"
-    case "$target" in
-      "$prefix"|"$prefix"/*) return 0 ;;
+    case "$prefix" in
+      '$DARWIN_USER_DIR'*)
+        [[ -n "$DARWIN_USER_DIR" ]] || continue
+        prefix="$DARWIN_USER_DIR${prefix#\$DARWIN_USER_DIR}"
+        ;;
+    esac
+    case "$prefix" in
+      *'*'*)
+        # Glob line: the whole target must match the pattern (no prefix/descendant rule).
+        # shellcheck disable=SC2254
+        case "$target" in $prefix) return 0 ;; esac
+        ;;
+      *)
+        case "$target" in "$prefix"|"$prefix"/*) return 0 ;; esac
+        ;;
     esac
   done <"$WHITELIST_FILE"
   return 1
@@ -121,8 +145,10 @@ load_module() {
   unset MODULE_NAME MODULE_DESCRIPTION MODULE_RISK MODULE_CATEGORY
   unset MODULE_NAME_ZH MODULE_DESCRIPTION_ZH
   unset MODULE_PATHS MODULE_COMMAND MODULE_AGE_DAYS MODULE_REQUIRES
-  unset MODULE_REQUIRES_SUDO MODULE_NOTES
+  unset MODULE_REQUIRES_SUDO MODULE_NOTES MODULE_KEEP_CMD MODULE_MEASURE
   MODULE_PATHS=()
+  # bash 3.2 exits the whole shell on a syntax error inside a sourced file — check first.
+  /bin/bash -n "$module_file" 2>/dev/null || { err "module has a syntax error: $module_file"; return 1; }
   # shellcheck disable=SC1090
   . "$module_file" || { err "module failed to source: $module_file"; return 1; }
   [[ -n "${MODULE_NAME:-}" ]]        || { err "module $module_file: missing MODULE_NAME"; return 1; }
@@ -139,6 +165,63 @@ load_module() {
 module_requirements_met() {
   [[ -z "${MODULE_REQUIRES:-}" ]] && return 0
   command -v "$MODULE_REQUIRES" >/dev/null 2>&1
+}
+
+# is_glob_entry <path> — 0 if the last path component contains '*'. Each match of such a
+# MODULE_PATHS entry is a cleanup target in its own right (plain directories lose their children).
+is_glob_entry() {
+  case "${1##*/}" in *'*'*) return 0 ;; esac
+  return 1
+}
+
+# module_entry_children <entry> [age-days] — the concrete targets execute removes for one
+# MODULE_PATHS entry: glob entry → its matches; directory → its direct children.
+module_entry_children() {
+  local p="$1" age="${2:-0}" args
+  if is_glob_entry "$p"; then
+    [[ -d "${p%/*}" ]] || return 0
+    args=( "${p%/*}" -mindepth 1 -maxdepth 1 -name "${p##*/}" )
+  else
+    [[ -d "$p" ]] || return 0
+    args=( "$p" -mindepth 1 -maxdepth 1 )
+  fi
+  [[ "$age" -gt 0 ]] && args+=( -mtime "+$age" )
+  /usr/bin/find "${args[@]}" 2>/dev/null
+}
+
+# module_keep_list — runs MODULE_KEEP_CMD and prints the target names (basenames) that must
+# survive, one per line. Non-zero means the check itself could not decide: callers must then
+# leave the whole module alone.
+module_keep_list() {
+  [[ -n "${MODULE_KEEP_CMD:-}" ]] || return 0
+  bash -c "$MODULE_KEEP_CMD" 2>/dev/null
+}
+
+# in_keep_list <name> <list> — 0 if <name> is one of the lines of <list>.
+in_keep_list() {
+  [[ -n "$2" ]] || return 1
+  printf '%s\n' "$2" | /usr/bin/grep -qxF -- "$1"
+}
+
+# module_target_bytes [keep-list] — du total of what this module's cleanup targets, leaving out
+# targets named in keep-list. Ignores MODULE_AGE_DAYS, like the per-path sizing always has.
+module_target_bytes() {
+  local keep="${1:-}" total=0 p q b
+  for p in "${MODULE_PATHS[@]:-}"; do
+    [[ -z "$p" ]] && continue
+    p="${p/#\~/$HOME}"
+    if is_glob_entry "$p" || [[ -n "$keep" && -d "$p" ]]; then
+      while IFS= read -r q; do
+        in_keep_list "${q##*/}" "$keep" && continue
+        b=$(path_bytes "$q")
+        total=$((total + ${b:-0}))
+      done < <(module_entry_children "$p")
+    else
+      b=$(path_bytes "$p")
+      total=$((total + ${b:-0}))
+    fi
+  done
+  echo "$total"
 }
 
 emit_report() {

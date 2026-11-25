@@ -4,10 +4,19 @@ All notable changes to CleanMyMac.
 
 ## [Unreleased]
 
+### Fixed
+- diskmap no longer labels an in-use iOS simulator runtime auto-safe: `/Library/Developer/CoreSimulator/Volumes` is never-touch and `…/Caches/dyld`, `…/Images` are review, all noting `xcrun simctl runtime delete`; `~/Library/Developer/CoreSimulator/Devices` is review (use `xcrun simctl delete/erase`). The `/Developer/` heuristic now only covers `~/Library/Developer` (it also caught `/Library/Developer/CommandLineTools` and `~/Developer`).
+- diskmap `--json`: `description` no longer has the row name glued on.
+- `load_module` checks syntax with `bash -n` first — bash 3.2 exited the whole shell on a broken module.
+
 ### Changed
 - **Repo layout follows the [Agent Skills](https://agentskills.io/) spec.** Skill source moved from `src/` to `skills/cleanmymac/`, so `SKILL.md` lives at the standard path that `npx skills add fengyiqicoder/CleanMyMac` (and skills.sh) expects. `install.sh`, tests, and docs updated accordingly — no functional change.
 
 ### Added
+- `chrome_code_sign_clone.sh` (low risk): stale Chrome.app clones under `/var/folders/…/X/com.google.Chrome.code_sign_clone`. Keeps the clone a running Chrome uses (lsof); reports freed space as the df delta because clones share APFS blocks (33 GB by du freed 4.2 GB).
+- `mysql_err_logs.sh` (review): `*.err` logs in the Homebrew MySQL data dirs only — databases untouched.
+- Module spec: `MODULE_KEEP_CMD` (in-use targets to skip, fail closed), `MODULE_MEASURE=df`, and glob entries (`…/*.err`) in `MODULE_PATHS`.
+- Whitelist: `$DARWIN_USER_DIR` prefix token and glob lines (whole-path match, no prefix rule).
 - `skills.sh.json` at the repo root — display config for the [skills.sh](https://skills.sh/fengyiqicoder/CleanMyMac) directory page.
 - README: install-via-skills.sh instructions and badge.
 

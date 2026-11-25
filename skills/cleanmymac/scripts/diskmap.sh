@@ -80,7 +80,7 @@ if grep -qi "permission denied\|operation not permitted" "$DU_ERR" 2>/dev/null; 
 fi
 
 RESULT_FILE="$(mktemp)"
-awk -v THRESHOLD_KB="$THRESHOLD_KB" -v REG="$REG_FILE" -v START="$START" -v MAC_LANG="$MAC_LANG" '
+awk -v THRESHOLD_KB="$THRESHOLD_KB" -v REG="$REG_FILE" -v START="$START" -v MAC_LANG="$MAC_LANG" -v HOME_DIR="$HOME" '
 BEGIN {
   n_reg = 0
   while ((getline line < REG) > 0) {
@@ -144,7 +144,9 @@ function classify_heuristic(p,   bn) {
     h_desc = (MAC_LANG=="zh") ? "共享沙盒数据 — 逐组核实。" : "Shared sandboxed data — verify per group."
     return
   }
-  if (index(p, "/Developer/") > 0) {
+  # Only ~/Library/Developer: /Library/Developer holds simulator runtimes and CommandLineTools,
+  # and ~/Developer is usually source code.
+  if (index(p, HOME_DIR "/Library/Developer/") == 1) {
     h_tier = "auto_safe"
     h_desc = (MAC_LANG=="zh") ? "开发工具子树（启发式）。构建产物通常可重建。" : "Developer tools subtree (heuristic). Build artifacts typically regenerable."
     return
@@ -264,7 +266,7 @@ awk -F'|' '{
 }' "$RESULT_FILE" | sort -t'|' -k1,1n -k2,2r | cut -d'|' -f3- > "$SORTED"
 
 if [[ $JSON -eq 1 ]]; then
-  while IFS='|' read -r ttier tbytes tpath tmodule trisk tdesc; do
+  while IFS='|' read -r ttier tbytes tpath tmodule trisk tdesc _tname; do
     json_path="${tpath//\\/\\\\}"; json_path="${json_path//\"/\\\"}"
     json_desc="${tdesc//\\/\\\\}"; json_desc="${json_desc//\"/\\\"}"
     printf '{"tier":"%s","bytes":%s,"human":"%s","path":"%s","module":"%s","risk":"%s","description":"%s"}\n' \

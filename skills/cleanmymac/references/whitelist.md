@@ -67,6 +67,14 @@ Steam logs and appcache, Minecraft logs, Lunar Client logs and cache.
 
 `/tmp/cleanmymac` — used for transient files (run logs, intermediate JSON). Safe to wipe.
 
+## 15. Chrome code-sign clones
+
+`$DARWIN_USER_DIR/X/com.google.Chrome.code_sign_clone` — Chrome clones its whole app bundle here at launch so helpers keep a valid signature across in-place updates; stale clones pile up. `$DARWIN_USER_DIR` is the per-user temp root (`/private/var/folders/xx/yyyy`, parent of `getconf DARWIN_USER_CACHE_DIR`), expanded at load time; when it cannot be resolved the line is ignored. The module keeps the clone a running Chrome has open (lsof). Clones share APFS blocks, so du overstates what deleting frees — the module reports the df delta.
+
+## 16. Homebrew MySQL error logs
+
+`/usr/local/var/mysql/*.err`, `/opt/homebrew/var/mysql/*.err` — **glob lines**: only paths matching the whole pattern are allowed, so the database files next to the logs stay protected. The module is review-tier.
+
 ---
 
 If you need to add a new path: add the prefix to `whitelist.txt`, document it here, and add a module under `src/modules/` that uses it. The build-time test will refuse modules whose paths are not whitelisted.

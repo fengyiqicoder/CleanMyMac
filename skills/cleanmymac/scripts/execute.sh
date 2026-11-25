@@ -75,37 +75,35 @@ command_is_safe() {
   return 0
 }
 
+# apply_paths [keep-list] — removes every target of MODULE_PATHS except names in keep-list.
 apply_paths() {
-  local items=0
+  local keep="${1:-}" items=0
   local age="${MODULE_AGE_DAYS:-0}"
   for p in "${MODULE_PATHS[@]:-}"; do
     [[ -z "$p" ]] && continue
     p="${p/#\~/$HOME}"
-    [[ -e "$p" ]] || continue
-    if [[ -d "$p" ]]; then
-      local find_args=( "$p" -mindepth 1 -maxdepth 1 )
-      [[ "$age" -gt 0 ]] && find_args+=( -mtime "+$age" )
+    if is_glob_entry "$p" || [[ -d "$p" ]]; then
       while IFS= read -r child; do
         [[ -e "$child" ]] || continue
+        if in_keep_list "${child##*/}" "$keep"; then log "[$base] keeping in-use: $child"; continue; fi
         if safe_rm "$child" >/dev/null 2>&1; then items=$((items+1)); fi
-      done < <(/usr/bin/find "${find_args[@]}" 2>/dev/null)
-    else
+      done < <(module_entry_children "$p" "$age")
+    elif [[ -e "$p" ]]; then
       if safe_rm "$p" >/dev/null 2>&1; then items=$((items+1)); fi
     fi
   done
   echo "$items"
 }
 
-sum_paths() {
-  local total=0 b
-  for p in "${MODULE_PATHS[@]:-}"; do
-    [[ -z "$p" ]] && continue
-    p="${p/#\~/$HOME}"
-    b=$(path_bytes "$p" 2>/dev/null || echo 0)
-    b="${b:-0}"
-    total=$((total + b))
-  done
-  echo "$total"
+# measure_bytes — what the before/after delta is taken over: free disk space for
+# MODULE_MEASURE=df (APFS clones make du overstate), else the targets' du size.
+measure_bytes() {
+  if [[ "${MODULE_MEASURE:-du}" == "df" ]]; then
+    /bin/sync
+    disk_free_bytes
+  else
+    module_target_bytes 2>/dev/null || echo 0
+  fi
 }
 
 total_freed=0
@@ -137,7 +135,14 @@ for module_file in "$MODULES_DIR"/*.sh; do
     continue
   fi
 
-  bytes_before=$(sum_paths)
+  keep=""
+  if [[ -n "${MODULE_KEEP_CMD:-}" ]] && ! keep="$(module_keep_list)"; then
+    emit_report module="$base" name="$MODULE_NAME" skipped=1 reason="in_use_check_failed"
+    continue
+  fi
+
+  measure="${MODULE_MEASURE:-du}"
+  bytes_before=$(measure_bytes)
   bytes_before="${bytes_before:-0}"
   command_used=0
   items=0
@@ -156,12 +161,16 @@ for module_file in "$MODULES_DIR"/*.sh; do
       bash -c "$MODULE_COMMAND" >>"$LOG_FILE" 2>&1 || cmd_status=$?
     fi
   else
-    items=$(apply_paths)
+    items=$(apply_paths "$keep")
   fi
 
-  bytes_after=$(sum_paths)
+  bytes_after=$(measure_bytes)
   bytes_after="${bytes_after:-0}"
-  bytes_freed=$((bytes_before - bytes_after))
+  if [[ "$measure" == "df" ]]; then
+    bytes_freed=$((bytes_after - bytes_before))
+  else
+    bytes_freed=$((bytes_before - bytes_after))
+  fi
   [[ $bytes_freed -lt 0 ]] && bytes_freed=0
   total_freed=$((total_freed + bytes_freed))
 
@@ -173,6 +182,7 @@ for module_file in "$MODULES_DIR"/*.sh; do
     bytes_after="$bytes_after" \
     bytes_freed="$bytes_freed" \
     human_freed="$(format_bytes "$bytes_freed")" \
+    measure="$measure" \
     items="$items" \
     command_used="$command_used" \
     exit_code="$cmd_status"

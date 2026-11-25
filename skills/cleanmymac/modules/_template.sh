@@ -18,6 +18,9 @@ MODULE_CATEGORY="dev"
 
 # Paths to size during scan and remove during execute. Use $HOME, not ~.
 # Every entry must pass is_whitelisted (build-time test enforces this).
+# A directory entry loses its direct children (the directory itself stays).
+# An entry whose LAST component contains '*' (e.g. ".../mysql/*.err") is a glob:
+# only its matches are sized and removed, as a whole.
 MODULE_PATHS=(
   "$HOME/Library/Caches/com.example.app"
 )
@@ -36,6 +39,16 @@ MODULE_REQUIRES=""
 
 # Optional: 1 if the cleanup needs sudo. Skipped unless --with-sudo is passed.
 MODULE_REQUIRES_SUDO=0
+
+# Optional: shell command (run via bash -c) printing the names (basenames) of targets that
+# are in use and must survive, one per line. Scan leaves them out of the size; execute skips
+# them. Exit non-zero when it cannot tell — the whole module is then skipped (fail closed).
+MODULE_KEEP_CMD=""
+
+# Optional: "df" when du overstates what deleting frees (e.g. APFS clones sharing blocks).
+# Scan then shows its du size as an upper bound ("<=X"), and execute reports bytes_freed as
+# the change in free disk space instead of the du delta. Default: du.
+MODULE_MEASURE=""
 
 # Optional: human note shown in scan report.
 MODULE_NOTES=""

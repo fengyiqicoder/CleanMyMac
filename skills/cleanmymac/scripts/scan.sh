@@ -68,21 +68,34 @@ for module_file in "$MODULES_DIR"/*.sh; do
     continue
   fi
 
+  # In-use targets are not reclaimable; if the check can't decide, execute won't touch the module.
+  keep=""
+  if [[ -n "${MODULE_KEEP_CMD:-}" ]] && ! keep="$(module_keep_list)"; then
+    emit_report module="$base" name="$MODULE_NAME" tier="skipped" reason="in_use_check_failed" risk="$MODULE_RISK"
+    skipped_count=$((skipped_count+1))
+    continue
+  fi
+
   scanned_modules=$((scanned_modules+1))
-  module_bytes=0
   paths_present=0
 
-  # Per-path sizing wrapped against any unexpected failures.
   for p in "${MODULE_PATHS[@]:-}"; do
     [[ -z "$p" ]] && continue
     p="${p/#\~/$HOME}"
-    if [[ -e "$p" ]]; then
+    if is_glob_entry "$p"; then
+      n=$(module_entry_children "$p" | wc -l)
+      paths_present=$((paths_present + n))
+    elif [[ -e "$p" ]]; then
       paths_present=$((paths_present+1))
-      b=$(path_bytes "$p" 2>/dev/null || echo 0)
-      b="${b:-0}"
-      module_bytes=$((module_bytes + b))
     fi
   done
+
+  # Sizing wrapped against any unexpected failures.
+  module_bytes=$(module_target_bytes "$keep" 2>/dev/null || echo 0)
+  module_bytes="${module_bytes:-0}"
+  human="$(format_bytes "$module_bytes")"
+  # du counts every APFS clone in full, so for df-measured modules it is only an upper bound.
+  [[ "${MODULE_MEASURE:-du}" == "df" ]] && human="<=$human"
 
   total_bytes=$((total_bytes + module_bytes))
 
@@ -107,7 +120,8 @@ for module_file in "$MODULES_DIR"/*.sh; do
     risk="$MODULE_RISK" \
     tier="$tier" \
     bytes="$module_bytes" \
-    human="$(format_bytes "$module_bytes")" \
+    human="$human" \
+    measure="${MODULE_MEASURE:-du}" \
     paths_present="$paths_present" \
     has_command="$([[ -n "${MODULE_COMMAND:-}" ]] && echo 1 || echo 0)" \
     description="${MODULE_DESCRIPTION:-}"
